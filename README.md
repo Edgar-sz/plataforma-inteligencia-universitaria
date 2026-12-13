@@ -25,18 +25,18 @@ rechaza cualquier archivo de datos.
 4. GitHub Actions valida el pull request: sin archivos de datos, convención de nombres, sin secretos,
    estilo del código y pruebas de `NB_Utils`.
 5. Con la validación aprobada, se hace merge a `main` y `desarrollo` se sincroniza de nuevo con `main`.
-6. Se promueve a producción con el deployment pipeline del workspace que cambió (`*_DEV` → `*_PRD`), ya con el
+6. Se promueve a producción con el deployment pipeline del workspace que cambió (`*_DEV` → `*_PROD`), ya con el
    cambio fusionado en `main`.
 
 ## Ambientes
 
 | Workspace | Desarrollo | Producción | Deployment pipeline |
 |---|---|---|---|
-| Datos: orquestación, Bronce, Plata y Oro | WS_Datos_DEV | WS_Datos_PRD | DP_Datos |
-| Consumo: modelo semántico, reportes y App | WS_Consumo_DEV | WS_Consumo_PRD | DP_Consumo |
+| Datos: orquestación, Bronce, Plata y Oro | WS_Datos_DEV | WS_Datos_PROD | DP_Datos |
+| Consumo: modelo semántico, reportes y App | WS_Consumo_DEV | WS_Consumo_PROD | DP_Consumo |
 
 Solo los workspaces `*_DEV` se conectan a Git. Dentro de WS Datos, Fabric reconecta automáticamente las
-dependencias al desplegar, y una regla de despliegue apunta el modelo semántico de WS_Consumo_PRD al Warehouse de WS_Datos_PRD.
+dependencias al desplegar, y una regla de despliegue apunta el modelo semántico de WS_Consumo_PROD al Warehouse de WS_Datos_PROD.
 
 ## Funciones compartidas (NB_Utils)
 
