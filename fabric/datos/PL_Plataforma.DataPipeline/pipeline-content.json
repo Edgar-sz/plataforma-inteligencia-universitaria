@@ -1,0 +1,113 @@
+{
+  "properties": {
+    "activities": [
+      {
+        "type": "TridentNotebook",
+        "typeProperties": {
+          "notebookId": "b35c7d8f-b06d-8e9c-4661-688dc04f207a",
+          "workspaceId": "00000000-0000-0000-0000-000000000000",
+          "parameters": {
+            "categorias": {
+              "value": {
+                "value": "@pipeline().parameters.categorias",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "formato": {
+              "value": "txt",
+              "type": "string"
+            },
+            "modo": {
+              "value": {
+                "value": "@pipeline().parameters.modo",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "periodos": {
+              "value": "",
+              "type": "string"
+            },
+            "sep": {
+              "value": "|",
+              "type": "string"
+            },
+            "encoding": {
+              "value": "auto",
+              "type": "string"
+            },
+            "fallar_con_errores": {
+              "value": "true",
+              "type": "string"
+            }
+          }
+        },
+        "policy": {
+          "timeout": "0.01:00:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "NB_Ingesta",
+        "dependsOn": []
+      },
+      {
+        "type": "Office365Email",
+        "typeProperties": {
+          "body": "La ingesta falló.<br>\nPipeline: @{pipeline().PipelineName}<br>\nEjecución: @{pipeline().RunId}<br>\nDetalle: @{activity('NB_Ingesta').error.message}",
+          "to": "correoprueba@outlook.com",
+          "subject": "Falla en la ingesta (@{pipeline().PipelineName})"
+        },
+        "externalReferences": {
+          "connection": "4c78e705-af08-49af-bc60-1854f06bbd38"
+        },
+        "policy": {
+          "timeout": "0.12:00:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "Correo_Error_Ingesta",
+        "state": "Inactive",
+        "onInactiveMarkAs": "Succeeded",
+        "dependsOn": [
+          {
+            "activity": "NB_Ingesta",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Fail",
+        "typeProperties": {
+          "message": "Ingesta con errores: @{activity('NB_Ingesta').error.message}",
+          "errorCode": "IngestaConErrores"
+        },
+        "name": "Marca_Falla_Ingesta",
+        "dependsOn": [
+          {
+            "activity": "Correo_Error_Ingesta",
+            "dependencyConditions": [
+              "Completed"
+            ]
+          }
+        ]
+      }
+    ],
+    "parameters": {
+      "categorias": {
+        "type": "string",
+        "defaultValue": "TODAS"
+      },
+      "modo": {
+        "type": "string",
+        "defaultValue": "incremental"
+      }
+    }
+  }
+}
