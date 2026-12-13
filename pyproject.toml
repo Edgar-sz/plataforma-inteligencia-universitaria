@@ -1,0 +1,12 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+# Objetos que Fabric crea en cada sesión de notebook
+builtins = ["spark", "sc", "display", "notebookutils", "mssparkutils"]
+
+[tool.ruff.lint.per-file-ignores]
+# En los notebooks se importa en cualquier celda y se usan funciones cargadas con %run NB_Utils
+"fabric/**/notebook-content.py" = ["E402", "F821", "F811"]

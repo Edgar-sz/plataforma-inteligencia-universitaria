@@ -1,0 +1,43 @@
+name: Validación (CI)
+
+# Se ejecuta en cada pull request hacia main y cuando se lanza a mano.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el código (con historial, para revisar secretos)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Instalar Python (misma versión que el runtime de Fabric)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # PySpark 3.5 corresponde al Runtime 1.3 de Fabric; si ENV_Plataforma usa otro runtime, ajustar la versión.
+      - name: Instalar herramientas
+        run: pip install "ruff==0.17.7" pytest "pyspark==3.5.*"
+
+      - name: Bloquear archivos de datos en el repositorio
+        run: python scripts/verificar_sin_datos.py
+
+      - name: Revisar la convención de nombres de los ítems de Fabric
+        run: python scripts/verificar_nombres.py
+
+      - name: Buscar secretos (claves, tokens, contraseñas)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Revisar estilo y errores del código (notebooks y scripts)
+        run: ruff check fabric scripts tests
+
+      # El código 5 de pytest significa que todavía no hay pruebas escritas: no se trata como error.
+      - name: Probar las funciones compartidas de NB_Utils
+        run: pytest || test $? -eq 5

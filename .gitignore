@@ -1,0 +1,22 @@
+# Datos: viven en OneLake, nunca en el repositorio
+/datos/
+*.csv
+*.zip
+*.parquet
+*.xlsx
+*.xls
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+
+# Credenciales y configuración local
+.env
+*.pem
+.vscode/
