@@ -31,7 +31,7 @@
 # - **Carga incremental**: solo procesa los archivos del catálogo de TUNI que no tienen una carga `OK` en el log. El modo `reproceso` vuelve a cargar lo que se indique.
 # - **Archivos originales**: se guardan en `Files/raw` mientras `CONSERVAR_CRUDO = True`. Con `False` se borran tras cargar, incluso si la carga falla.
 # - **Columnas técnicas** en cada tabla de datos: `_categoria`, `_periodo`, `_id_archivo`, `_run_id`, `_cargado_en` y `_fecha_corte`.
-# - **Datos personales**: Bronce conserva `numero_documento`, que se enmascara o elimina en Plata. La lista `COLUMNAS_PROHIBIDAS` permite descartar columnas al cargar y verifica que no queden en la tabla.
+# - **Datos personales**: las bases identifican a cada persona con un código anónimo (`guid_persona` o `identificador_persona`) y no traen número de documento. Algunas incluyen discapacidad a nivel individual. La lista `COLUMNAS_PROHIBIDAS` permite descartar columnas al cargar y verifica que no queden en la tabla.
 # - **Fecha de corte**: se lee `data.fecha` de la respuesta de TUNI, que es la fecha que muestra el portal. El campo `data.etlload` (cuándo TUNI cargó sus datos) no se usa. Si no se obtiene, queda anotado en el campo `mensaje` de la corrida.
 # - **Oferta universitaria**: cada corrida agrega una foto identificada por `_fecha_corte` y conserva las anteriores.
 # - **Encoding**: por defecto `auto`. Spark solo acepta UTF-8, ISO-8859-1, US-ASCII, UTF-16 y UTF-32; el notebook detecta UTF-8 o ISO-8859-1 por archivo y registra el usado en `tuni_log_archivos.encoding`. Un valor no válido falla al inicio, antes de descargar.
@@ -134,7 +134,8 @@ SNAPSHOT        = ["Oferta universitaria"]  # sin periodo: cada corrida agrega u
 HORAS_BLOQUEO   = 6                         # una corrida EN_CURSO bloquea otra durante este tiempo
 CONSERVAR_CRUDO = True                      # False = borra el archivo original tras cargarlo (ahorra espacio)
 # Columnas que se descartan al cargar (nombres ya limpiados por limpiar()).
-# Bronce conserva numero_documento (se enmascara o elimina en Plata). Para descartarlo desde aquí: ["numero_documento"].
+# Hoy se cargan todas las columnas. Para descartar alguna desde aquí (por ejemplo, las de discapacidad a nivel
+# individual), agrega sus nombres a la lista: ["nombre_columna"].
 COLUMNAS_PROHIBIDAS = []
 # Codificaciones que acepta el lector CSV de Spark (windows-1252 NO está en la lista).
 ENCODINGS_SPARK = {"utf-8", "iso-8859-1", "us-ascii", "utf-16", "utf-16be", "utf-16le", "utf-32"}
@@ -426,6 +427,7 @@ def cargar(categoria, periodo, id_, carpeta, tabla, run_id, fecha_corte_):
     # filas de esta carga (en Oferta, solo la foto de esta corrida y no las anteriores)
     filas = spark.table(tabla).where((F.col("_periodo") == periodo) & (F.col("_run_id") == run_id)).count()
     return filas, descartadas, enc
+
 
 # METADATA ********************
 

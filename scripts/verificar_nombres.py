@@ -11,7 +11,6 @@ PREFIJOS = {
     "Warehouse": "WH_",
     "DataPipeline": "PL_",
     "Environment": "ENV_",
-    "VariableLibrary": "VL_",
 }
 
 raiz = Path(__file__).resolve().parents[1] / "fabric"
