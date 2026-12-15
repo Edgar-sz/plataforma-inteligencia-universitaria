@@ -153,17 +153,6 @@
 # |---|---|---|---|---|
 
 
-# CELL ********************
-
-from pyspark.sql import functions as F
-
-# METADATA ********************
-
-# META {
-# META   "language": "python",
-# META   "language_group": "synapse_pyspark"
-# META }
-
 # MARKDOWN ********************
 
 # ## Perfilamiento por tabla
