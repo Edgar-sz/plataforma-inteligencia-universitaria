@@ -2,10 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
   "metadata": {
     "type": "Notebook",
-    "displayName": "NB_Perfilado"
+    "displayName": "NB_Perfilado_v2",
+    "description": "Perfilamiento de Bronce con perfil de formatos y variantes"
   },
   "config": {
     "version": "2.0",
-    "logicalId": "4ad6475f-0e7e-b194-47f1-eafac35912bd"
+    "logicalId": "038f3247-75ac-af07-46fc-c60d762919e7"
   }
 }

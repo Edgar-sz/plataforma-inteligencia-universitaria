@@ -33,7 +33,7 @@
 # - **Columnas técnicas** en cada tabla de datos: `_categoria`, `_periodo`, `_id_archivo`, `_run_id`, `_cargado_en` y `_fecha_corte`.
 # - **Datos personales**: las bases identifican a cada persona con un código anónimo (`guid_persona` o `identificador_persona`) y no traen número de documento. Algunas incluyen discapacidad a nivel individual. La lista `COLUMNAS_PROHIBIDAS` permite descartar columnas al cargar y verifica que no queden en la tabla.
 # - **Fecha de corte**: se lee `data.fecha` de la respuesta de TUNI, que es la fecha que muestra el portal. El campo `data.etlload` (cuándo TUNI cargó sus datos) no se usa. Si no se obtiene, queda anotado en el campo `mensaje` de la corrida.
-# - **Oferta universitaria**: cada corrida agrega una foto identificada por `_fecha_corte` y conserva las anteriores.
+# - **Oferta universitaria**: no tiene periodo. Cada corrida reemplaza la tabla completa con la versión vigente y no se guarda historia.
 # - **Encoding**: por defecto `auto`. Spark solo acepta UTF-8, ISO-8859-1, US-ASCII, UTF-16 y UTF-32; el notebook detecta UTF-8 o ISO-8859-1 por archivo y registra el usado en `tuni_log_archivos.encoding`. Un valor no válido falla al inicio, antes de descargar.
 # - **Nombres de columna**: se normalizan y los repetidos reciben sufijo `_1`, `_2`... sin chocar con otras columnas.
 # - **Logs**: `tuni_log_ejecuciones` (una fila por corrida, con `version_codigo`) y `tuni_log_archivos` (una fila por archivo, con `columnas_descartadas`).
@@ -59,16 +59,16 @@
 # 
 # ## Modos
 # - **incremental**: procesa solo lo que no tenga una carga `OK` en el log (se compara el `id` del archivo en el catálogo de TUNI).
-#   `Oferta universitaria` (sin periodo) se procesa siempre: agrega una foto nueva, y si ya existe la foto de esa misma `_fecha_corte`, la reemplaza. Es el modo de la ejecución programada.
+#   `Oferta universitaria` (sin periodo) se procesa siempre y reemplaza la tabla completa con la versión vigente. Es el modo de la ejecución programada.
 # - **reproceso**: vuelve a descargar y a cargar lo que coincida con `categorias` y `periodos`, aunque ya esté cargado.
 #   El periodo se sobrescribe. Úsalo para corregir o actualizar un periodo.
 # - Limitación: si TUNI republica un periodo conservando el mismo `id`, el modo incremental no lo detecta. Usa `reproceso`.
 # 
-# ## Oferta universitaria: fotos
-# - La tabla `tuni_oferta_universitaria` acumula una foto por cada `_fecha_corte`. Para la oferta vigente, filtra la `_fecha_corte` más reciente; para ver cambios en el tiempo, usa todas.
+# ## Oferta universitaria: versión vigente
+# - La tabla `tuni_oferta_universitaria` contiene solo la última versión descargada. No se conserva historia: el proyecto no necesita saber cuándo cambió un programa, y la fecha de corte de TUNI no cambia cada vez que TUNI actualiza la información.
 # - No se usa para contar (los conteos salen de las bases de eventos). Sirve para enriquecer programas con duración, modalidad, autorización y datos del local.
-# - Si la fecha de corte no se obtiene (`NULL`), esa foto se reemplaza en cada corrida: revisa el campo `mensaje` del log.
-# - Si una corrida de `reproceso` cambia el contenido de la misma `_fecha_corte`, esa foto se actualiza.
+# - El reemplazo es una única transacción: si la carga falla, queda la versión anterior.
+# - `_fecha_corte` indica la fecha de corte que mostraba TUNI al descargar. Es informativa y no identifica versiones.
 # 
 # ## Dónde queda cada cosa
 # - Archivos originales: `Files/raw/tuni/<categoria>/<periodo>/` (se conservan mientras `CONSERVAR_CRUDO = True`).
@@ -126,11 +126,11 @@ import requests
 from pyspark.sql import functions as F
 
 # ============ CONSTANTES DEL PROCESO (no son parámetros) ============
-VERSION_CODIGO = "1.0"
+VERSION_CODIGO = "1.1"
 # Las 9 categorías que publica TUNI.
 CATEGORIAS_VALIDAS = ["Docente", "Ingresante", "Matriculado", "Egresado", "Carnés Universitarios",
                       "Oferta universitaria", "Postulante", "GYT Extranjeros", "GYT Nacionales"]
-SNAPSHOT        = ["Oferta universitaria"]  # sin periodo: cada corrida agrega una foto (se identifica por _fecha_corte)
+SIN_PERIODO     = ["Oferta universitaria"]  # sin periodo: cada corrida reemplaza la tabla completa (solo la versión vigente)
 HORAS_BLOQUEO   = 6                         # una corrida EN_CURSO bloquea otra durante este tiempo
 CONSERVAR_CRUDO = True                      # False = borra el archivo original tras cargarlo (ahorra espacio)
 # Columnas que se descartan al cargar (nombres ya limpiados por limpiar()).
@@ -407,24 +407,21 @@ def cargar(categoria, periodo, id_, carpeta, tabla, run_id, fecha_corte_):
               .withColumn("_cargado_en", F.current_timestamp())
               .withColumn("_fecha_corte", F.lit(fecha_corte_).cast("date")))   # siempre la última columna
 
+    # En los dos casos es una única transacción: si falla, queda lo anterior.
     if not spark.catalog.tableExists(tabla):
         sdf.write.format("delta").saveAsTable(tabla)
-    else:
-        if categoria in SNAPSHOT:
-            # sin periodo: cada fecha de corte es una foto. Se agrega la foto nueva y se conservan las anteriores.
-            # Repetir la corrida con la misma fecha de corte reemplaza solo esa foto (no la duplica).
-            if fecha_corte_ is None:
-                condicion = "_fecha_corte IS NULL"
-            else:
-                condicion = f"_fecha_corte = DATE'{fecha_corte_:%Y-%m-%d}'"
-        else:
-            condicion = f"_periodo = '{sql_txt(periodo)}'"       # sobrescribe SOLO este periodo
-        # una única transacción: si falla, queda lo anterior
+    elif categoria in SIN_PERIODO:
+        # sin periodo: se guarda solo la versión vigente. Reemplaza la tabla completa, esquema incluido,
+        # para que refleje exactamente el archivo publicado hoy.
         (sdf.write.format("delta").mode("overwrite")
-            .option("replaceWhere", condicion)
+            .option("overwriteSchema", "true").saveAsTable(tabla))
+    else:
+        # sobrescribe SOLO este periodo
+        (sdf.write.format("delta").mode("overwrite")
+            .option("replaceWhere", f"_periodo = '{sql_txt(periodo)}'")
             .option("mergeSchema", "true").saveAsTable(tabla))
     verificar_sin_datos_personales(tabla)
-    # filas de esta carga (en Oferta, solo la foto de esta corrida y no las anteriores)
+    # filas de esta carga
     filas = spark.table(tabla).where((F.col("_periodo") == periodo) & (F.col("_run_id") == run_id)).count()
     return filas, descartadas, enc
 
@@ -491,7 +488,7 @@ try:
     # 2) Qué falta: incremental = lo que no tenga carga OK; reproceso = todo lo filtrado
     ya_ok = {r.id_archivo for r in
              spark.sql("SELECT DISTINCT id_archivo FROM tuni_log_archivos WHERE estado = 'OK'").collect()}
-    pend = [c for c in cat if MODO == "reproceso" or c[0] in SNAPSHOT or c[2] not in ya_ok]
+    pend = [c for c in cat if MODO == "reproceso" or c[0] in SIN_PERIODO or c[2] not in ya_ok]
     pendientes = len(pend)
     print(f"Detectados: {detectados} | A procesar: {pendientes}")
 
