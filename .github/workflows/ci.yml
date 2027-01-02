@@ -40,6 +40,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Fabric guarda los comandos mágicos (por ejemplo %run NB_Utils) como líneas que no son Python. Se comentan solo
+      # en la copia del CI, para que ruff revise el resto del notebook.
+      - name: Comentar los comandos mágicos de los notebooks
+        run: find fabric -name notebook-content.py -exec sed -i -E 's/^%/# %/' {} +
+
       - name: Revisar estilo y errores del código (notebooks y scripts)
         run: ruff check fabric scripts tests
 
