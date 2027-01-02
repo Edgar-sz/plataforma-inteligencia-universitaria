@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "NB_ClasificadorINEI_Clean"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "9f669f1f-20b2-9090-4438-0b57472fbdfe"
+  }
+}
